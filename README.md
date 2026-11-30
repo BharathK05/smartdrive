@@ -1,22 +1,22 @@
-# ☁️ SmartDrive
+# SmartDrive
 
 A mini Google Drive with built-in AI, deployed with **AWS + Terraform + Jenkins + Git**, for **$0**.
 
-- 🔐 Register / log in
-- 📁 Upload, download and delete files (up to 10 MB)
-- 🤝 Share a file with another user, or create a public link
-- 🤖 **AI auto-tags**: photos are tagged by Amazon Rekognition ("Dog", "Beach"), and documents get key phrases from Amazon Comprehend ("invoice", "AWS")
-- 🔎 Search your files by name or AI tag
+- Register / log in
+- Upload, download and delete files (up to 10 MB)
+- Share a file with another user, or create a public link
+- **AI auto-tags**: photos are tagged by Amazon Rekognition ("Dog", "Beach"), and documents get key phrases from Amazon Comprehend ("invoice", "AWS")
+- Search your files by name or AI tag
 
 ## Architecture
 
 ```mermaid
 flowchart LR
-  dev[👩‍💻 Developer] -- git push --> gh[(GitHub repo)]
+  dev[ Developer] -- git push --> gh[(GitHub repo)]
   jenkins[Jenkins in Docker<br/>on laptop] -- polls every minute --> gh
   jenkins -- terraform apply --> vpc
   jenkins -- SSH deploy --> ec2
-  user[🌍 Users] -- HTTP :80 --> ec2
+  user[ Users] -- HTTP :80 --> ec2
 
   subgraph aws[AWS us-east-1]
     subgraph vpc[VPC 10.0.0.0/16]
@@ -121,16 +121,6 @@ git push -u origin my-change  # open a Pull Request on GitHub, then merge it int
 ```
 After the merge, Jenkins notices the new commit within a minute, then tests, deploys and health-checks it.
 
-## Demo script (for the viva)
-
-1. Show the code, the [Jenkinsfile](Jenkinsfile) and [terraform/main.tf](terraform/main.tf) in GitHub.
-2. Open the app and register **user A**. Upload a photo and point out the AI tags. Upload a PDF and point out the key-phrase tags.
-3. Search for a tag (e.g. `dog`) to show smart search.
-4. Register **user B**, share a file with B from A's account, and show it under **Shared with me** for B.
-5. Click **Get public link** and open it in an incognito window. Turn it off and show that the link stops working.
-6. **Live CI/CD:** change the "Sign in" heading in `app/templates/login.html`, commit and push. Show Jenkins starting by itself and all four stages going green, then refresh the site.
-7. In the AWS console, show the VPC, the subnet, the S3 endpoint, the EC2 instance and the S3 bucket (Block all public access: On, plus the `db/*.json` files).
-
 ## Cost: why this is $0
 
 | Resource | Free-tier status |
@@ -155,22 +145,3 @@ pytest app
 ```
 The tests replace S3 and the AI with in-memory fakes, so they need no AWS account.
 
-## Troubleshooting
-
-| Problem | Fix |
-|---|---|
-| Push doesn't start a build | Click **Build Now** once (that enables polling). Check **Git Polling Log** on the job page. |
-| `Could not find credentials entry with ID…` | The credential IDs must be exactly `aws-access-key-id` and `aws-secret-access-key`. |
-| Deploy stage stuck on "Waiting for SSH..." | Some college/office Wi-Fi blocks port 22. Try a phone hotspot. |
-| Files upload but get no AI tags | Rekognition/Comprehend may not be enabled on your account. Uploads still work; check the server log with `journalctl -u smartdrive`. |
-| Site shows "502 Bad Gateway" | Nginx is up but the app isn't. This is normal for a minute while a new server is set up. Otherwise, check `journalctl -u smartdrive` on the server. |
-| Jenkins workspace was deleted | Terraform state lived there, so delete the old resources in the AWS console (all are tagged `Project = smartdrive`), then build again. |
-
-## Design choices and limits (good viva questions)
-
-- **JSON files in S3 instead of a database.** This keeps it simple and free. It works because there is one server, and a lock means only one request writes at a time. A real product would use DynamoDB or RDS.
-- **No private subnet.** S3 is a regional service and doesn't live inside a subnet. The private path to storage is the **S3 VPC Gateway Endpoint** plus a bucket that blocks all public access.
-- **Nginx in front of Gunicorn.** Nginx is the public web server on port 80. It serves the CSS and JS files itself, rejects uploads over 11 MB before they reach the app, and forwards everything else to Gunicorn. Gunicorn listens only on `127.0.0.1:8000`, so the Python app can't be reached directly from the internet.
-- **HTTP, not HTTPS.** HTTPS needs a domain and a certificate. In production you'd add a certificate to Nginx (for example with Let's Encrypt), or put CloudFront or a load balancer with an ACM certificate in front.
-- **Terraform state lives in the Jenkins workspace.** In production you'd store it in an S3 backend so the whole team can share it.
-- **SSH is open only to Jenkins' own IP.** The pipeline detects your laptop's public IP on every run and updates the security group.
